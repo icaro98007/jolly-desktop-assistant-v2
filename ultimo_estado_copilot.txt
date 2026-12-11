@@ -1,0 +1,3 @@
+﻿Timestamp: 2026-12-05 13:43:00
+Pasos: 4058 / 5000 (10 min inactivos)
+GPU: 41.93 C | VRAM usada: 7421 MB

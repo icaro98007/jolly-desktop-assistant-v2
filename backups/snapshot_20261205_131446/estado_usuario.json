@@ -1,0 +1,16 @@
+{
+  "pasos": 4058,
+  "objetivo": 5000,
+  "minutos_sin_caminar": 10,
+  "ultima_sincronizacion": "2026-11-23T16:44:24.864479",
+  "porcentaje_meta": 81.2,
+  "bpm": 64,
+  "raw": "Pasos actuales: 325, Objetivo de hoy: 5000",
+  "frecuencia_cardiaca": 64,
+  "ultima_actualizacion": "2026-12-05T09:29:59.062230",
+  "presion_arterial": "118/85",
+  "temperatura": 36.0,
+  "hrv": 84,
+  "spo2": 97,
+  "dispositivo": "T82"
+}

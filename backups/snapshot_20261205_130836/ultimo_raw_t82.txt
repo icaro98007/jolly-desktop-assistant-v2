@@ -1,0 +1,10 @@
+[com.android.systemui:id/accessibility_actions_view]: Pantalla de bloqueo
+[com.samsung.android.app.aodservice:id/common_date]: sáb, 5 de diciembre
+[com.samsung.android.app.aodservice:id/common_stretch_hour10th]: 0
+[com.samsung.android.app.aodservice:id/common_stretch_hour1st]: 9
+[com.samsung.android.app.aodservice:id/common_stretch_minute10th]: 2
+[com.samsung.android.app.aodservice:id/common_stretch_minute1st]: 9
+[com.samsung.android.app.aodservice:id/common_time_area_container]: 09:29AM
+[com.samsung.android.app.aodservice:id/keyguard_icononly_container_view]: 2 notificaciones
+[index:43]: Batería 87 por ciento
+
