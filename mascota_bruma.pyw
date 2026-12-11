@@ -92,6 +92,7 @@ class BrumaAssistant:
         self.ultimo_mensaje = ""
         self._ultimo_fin_voz = 0.0
         self._ultimo_hash_error = ""
+        self._vigilancia_activa = False
         self._proximo_parpadeo = time.time() + 2.5
         self._parpadeando_hasta = 0.0
 
@@ -233,6 +234,8 @@ class BrumaAssistant:
         self.hablando = False
         self.grabando_manual = False
         try:
+            if getattr(self, "_copilot", None) is not None:
+                self._copilot.detener()
             sd.stop()
             keyboard.unhook_all()
             if self.piper_proc and self.piper_proc.poll() is None:
@@ -320,7 +323,6 @@ class BrumaAssistant:
         }
         neon = "#22c55e" if self.detectando_voz_ahora else colores.get(self.estado, "#38bdf8")
 
-        # Halo exterior punteado + anillo interior sutil
         radio_halo = 62 if self.detectando_voz_ahora else 57
         self.canvas.create_oval(
             cx - radio_halo, cy - radio_halo, cx + radio_halo, cy + radio_halo,
@@ -331,7 +333,6 @@ class BrumaAssistant:
             outline="#1e293b", width=1
         )
 
-        # Antena táctica superior
         pulso_antena = int(np.sin(t * 7.0) * 2) if (self.procesando or self.detectando_voz_ahora) else 0
         self.canvas.create_line(cx, cy - 45, cx, cy - 68 + pulso_antena, fill=neon, width=2)
         self.canvas.create_oval(
@@ -339,7 +340,6 @@ class BrumaAssistant:
             fill=neon, outline=""
         )
 
-        # Orejas con leve ángulo reactivo
         alerta_oreja = -4 if ("ALERTA" in (self.estado or "").upper() or self.detectando_voz_ahora) else 0
         self.canvas.create_polygon(
             cx - 42, cy - 18, cx - 54, cy - 46 + alerta_oreja, cx - 22, cy - 36,
@@ -350,11 +350,9 @@ class BrumaAssistant:
             fill="#1e293b", outline=neon, width=2
         )
 
-        # Cabeza y visor oscuro
         self.canvas.create_oval(cx - 46, cy - 42, cx + 46, cy + 42, fill="#0f172a", outline=neon, width=2.5)
         self.canvas.create_oval(cx - 35, cy - 22, cx + 35, cy + 20, fill="#020617", outline="#1e293b", width=1.5)
 
-        # Ojos con parpadeo y emociones
         if parpadeando or "DURMIENDO" in (self.estado or "").upper():
             self.canvas.create_line(cx - 22, cy - 6, cx - 8, cy - 6, fill=neon, width=2.5)
             self.canvas.create_line(cx + 8, cy - 6, cx + 22, cy - 6, fill=neon, width=2.5)
@@ -368,14 +366,12 @@ class BrumaAssistant:
             self.canvas.create_oval(cx - 21, cy - 10, cx - 9, cy + 2, fill=neon, outline="")
             self.canvas.create_oval(cx + 9, cy - 10, cx + 21, cy + 2, fill=neon, outline="")
 
-        # Boca / ecualizador al hablar
         if self.hablando:
             apertura = int(abs(np.sin(t * 18.0)) * 7) + 2
             self.canvas.create_oval(cx - 10, cy + 8 - apertura // 2, cx + 10, cy + 8 + apertura, fill=neon, outline="")
         else:
             self.canvas.create_line(cx - 12, cy + 10, cx + 12, cy + 10, fill=neon, width=2)
 
-        # Base sutil
         self.canvas.create_oval(cx - 26, 178, cx + 26, 185, fill="#0f172a", outline="")
         self.root.after(45, self._animar_avatar)
 
@@ -1220,7 +1216,11 @@ class BrumaAssistant:
         threading.Thread(target=_worker, daemon=True).start()
 
     def _iniciar_vigilancia_errores(self):
-        self._ultimo_hash_error = ""
+        if getattr(self, "_vigilancia_activa", False):
+            return
+        self._vigilancia_activa = True
+        self._ultimo_hash_error = getattr(self, "_ultimo_hash_error", "")
+
         firmas_error = (
             "traceback (most recent call last)",
             "syntaxerror:",
@@ -1261,26 +1261,34 @@ class BrumaAssistant:
             "read timed out",
             "name or service not known",
             "getaddrinfo failed",
-           "failed with exit code",
-            "command failed",
         )
         patron_linea_archivo = re.compile(r'file\s+"[^"]+",\s+line\s+\d+', re.IGNORECASE)
         patron_codigo_largo = re.compile(
             r"(?m)^\s*(?:def |class |async def |import |from\s+\S+\s+import |return )",
-            re.IGNORECASE
+            re.IGNORECASE,
         )
 
-        def _loop_errores():
-            time.sleep(8)
+        def _leer_clip_seguro():
+            try:
+                val = self.root.clipboard_get()
+                if isinstance(val, str) and val.strip():
+                    return val.strip()[:3500]
+            except Exception:
+                pass
+            try:
+                import copilot_local
+                if hasattr(copilot_local, "leer_portapapeles_seguro"):
+                    return copilot_local.leer_portapapeles_seguro(max_chars=3500)
+            except Exception:
+                pass
+            return ""
+
+        def _loop_vigilancia_errores():
+            time.sleep(6)
             while not getattr(self, "cerrando", False):
                 try:
                     if not getattr(self, "procesando", False) and not getattr(self, "hablando", False):
-                        texto_clip = ""
-                        try:
-                            texto_clip = str(self.root.clipboard_get() or "").strip()
-                        except Exception:
-                            texto_clip = ""
-
+                        texto_clip = _leer_clip_seguro()
                         low = texto_clip.lower()
                         tiene_firma_explicita = (
                             any(f in low for f in firmas_error)
@@ -1292,26 +1300,25 @@ class BrumaAssistant:
                             and len(lineas) >= 8
                             and len(patron_codigo_largo.findall(texto_clip)) >= 2
                         )
-
                         es_error_real = (
                             len(texto_clip) >= 15
                             and tiene_firma_explicita
                             and not (parece_codigo_largo and "traceback" not in low)
                         )
-
                         if es_error_real:
-                            h = hashlib.sha256(texto_clip[:1500].encode("utf-8", errors="ignore")).hexdigest()[:16]
-                            if h != self._ultimo_hash_error:
-                                self._ultimo_hash_error = h
+                            digest = hashlib.sha256(texto_clip[:1500].encode("utf-8", errors="ignore")).hexdigest()[:16]
+                            if digest != self._ultimo_hash_error:
+                                self._ultimo_hash_error = digest
                                 self._agregar_log("🚨 Error detectado en portapapeles; analizando...")
                                 self.enviar_a_n8n(
                                     f"Audita este código o error y señala el fallo exacto y cómo corregirlo en 2 o 3 oraciones:\n{texto_clip[:1200]}"
                                 )
                 except Exception:
                     pass
-                time.sleep(4)
+                time.sleep(3)
+            self._vigilancia_activa = False
 
-        threading.Thread(target=_loop_errores, daemon=True).start()
+        threading.Thread(target=_loop_vigilancia_errores, daemon=True).start()
 
     def _ejecutar_accion_remota(self, accion_obj, texto_resp=""):
         if not accion_obj or not isinstance(accion_obj, dict):
