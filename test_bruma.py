@@ -94,6 +94,30 @@ class TestBrumaLogica(unittest.TestCase):
             "exception:",
             "failed with exit code",
             "command failed",
+            # Docker
+            "docker: error response from daemon",
+            "error response from daemon:",
+            "no such container:",
+            "port is already allocated",
+            "cannot connect to the docker daemon",
+            "pull access denied",
+            # SQL / PostgreSQL / SQLite
+            "sqlstate[",
+            "psycopg2.operationalerror",
+            "operationalerror:",
+            "database is locked",
+            "syntax error at or near",
+            "duplicate key value violates unique constraint",
+            "deadlock detected",
+            # HTTP / Red
+            "http error 4",
+            "http error 5",
+            "connection refused",
+            "connection reset by peer",
+            "max retries exceeded",
+            "read timed out",
+            "name or service not known",
+            "getaddrinfo failed",
         )
         patron_linea_archivo = re.compile(r'file\s+"[^"]+",\s+line\s+\d+', re.IGNORECASE)
         patron_codigo_largo = re.compile(
@@ -113,9 +137,37 @@ class TestBrumaLogica(unittest.TestCase):
             )
             return len(txt) >= 15 and tiene_firma and not (parece_codigo_largo and "traceback" not in low)
 
-        self.assertTrue(es_error_portapapeles("ZeroDivisionError: division by zero in calcular_promedio"))
-        self.assertTrue(es_error_portapapeles('File "app.py", line 42, in <module>'))
-        self.assertFalse(es_error_portapapeles("hola bruma como estas hoy"))
+        casos_positivos = [
+            "ZeroDivisionError: division by zero in calcular_promedio",
+            'File "app.py", line 42, in <module>',
+            # Docker
+            "docker: Error response from daemon: driver failed programming external connectivity on endpoint n8n_local",
+            "Error response from daemon: No such container: postgres_jolly",
+            "Bind for 0.0.0.0:5678 failed: port is already allocated",
+            # SQL / PostgreSQL / SQLite
+            "psycopg2.OperationalError: connection to server at 127.0.0.1, port 5432 failed: Connection refused",
+            "sqlite3.OperationalError: database is locked",
+            'ERROR: syntax error at or near "FROM" (SQLSTATE[42601])',
+            'ERROR: duplicate key value violates unique constraint "users_email_key"',
+            # HTTP / Red
+            "urllib.error.HTTPError: HTTP Error 502: Bad Gateway",
+            "requests.exceptions.HTTPError: 401 Client Error: HTTP Error 401: Unauthorized",
+            "requests.exceptions.ConnectionError: Max retries exceeded with url: /api/chat",
+            "requests.exceptions.ReadTimeout: HTTPSConnectionPool(host='api.local', port=443): Read timed out.",
+        ]
+        for muestra in casos_positivos:
+            with self.subTest(muestra=muestra):
+                self.assertTrue(es_error_portapapeles(muestra))
+
+        casos_negativos = [
+            "hola bruma como estas hoy",
+            "docker ps -a",
+            "SELECT id, nombre FROM usuarios WHERE activo = 1;",
+            "HTTP 200 OK - servicio saludable",
+        ]
+        for muestra in casos_negativos:
+            with self.subTest(muestra=muestra):
+                self.assertFalse(es_error_portapapeles(muestra))
 
     def test_extraccion_emociones(self):
         casos = [
