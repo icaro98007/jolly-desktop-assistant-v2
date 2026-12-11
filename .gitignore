@@ -16,3 +16,9 @@ docker-compose.yml
 
 Jolly Desktop Assistant v2 (14B GPU).json
 jolly_workflow.json
+
+*.onnx
+__pycache__/
+.venv/
+venv/
+
