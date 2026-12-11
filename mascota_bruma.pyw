@@ -1237,6 +1237,32 @@ class BrumaAssistant:
             "exception:",
             "failed with exit code",
             "command failed",
+            # Docker
+            "docker: error response from daemon",
+            "error response from daemon:",
+            "no such container:",
+            "port is already allocated",
+            "cannot connect to the docker daemon",
+            "pull access denied",
+            # SQL / PostgreSQL / SQLite
+            "sqlstate[",
+            "psycopg2.operationalerror",
+            "operationalerror:",
+            "database is locked",
+            "syntax error at or near",
+            "duplicate key value violates unique constraint",
+            "deadlock detected",
+            # HTTP / Red
+            "http error 4",
+            "http error 5",
+            "connection refused",
+            "connection reset by peer",
+            "max retries exceeded",
+            "read timed out",
+            "name or service not known",
+            "getaddrinfo failed",
+           "failed with exit code",
+            "command failed",
         )
         patron_linea_archivo = re.compile(r'file\s+"[^"]+",\s+line\s+\d+', re.IGNORECASE)
         patron_codigo_largo = re.compile(
