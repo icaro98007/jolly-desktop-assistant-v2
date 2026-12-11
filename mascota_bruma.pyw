@@ -500,7 +500,7 @@ class BrumaAssistant:
             r"\b(eme\s*dos|m2|m\s*punto\s*dos)\b": "M.2",
             r"\b(ese\s*ese\s*de|ssd)\b": "SSD",
             r"\b(ene\s*uve\s*eme|nvme)\b": "NVMe",
-            r"\b(pai?ton|paiton)\b": "Python",
+            r"\b(pai\??ton|paiton|paton)\b": "Python",
             r"\b(olama|holama|ia\s*ollama|iaollama|ia\s*ojama|ojama)\b": "Ollama",
             r"\b(correr|usar|instalar|para|qu[eé]\s+es)\s+o\s+llama\b": r"\1 Ollama",
             r"\b(ene\s*ocho\s*ene|n\s*ocho\s*n)\b": "n8n",
@@ -962,7 +962,7 @@ class BrumaAssistant:
 
     def _extraer_query_youtube(self, texto_raw):
         t = str(texto_raw or "").strip()
-        t = re.sub(r"^(?:bruma|oye|hey|hola)[\s,.:;-]+", "", t, flags=re.IGNORECASE)
+        t = re.sub(r"^(?:(?:oye|hola)\s+)?(?:bruma|oye|hey|hola)[\s,.:;-]+", "", t, flags=re.IGNORECASE)
         t = re.sub(r"\b(?:en\s+)?youtube\b", " ", t, flags=re.IGNORECASE)
         t = re.sub(r"^(?:pon|poner|coloca|colocar|reproduce|reproducir|busca|buscar|escuchar|abre|abrir)\b[\s,.:;-]*", "", t, flags=re.IGNORECASE)
         t = re.sub(r"\b(?:y\s+que\s+se\s+reproduzca|que\s+se\s+reproduzca|y\s+reproduce|por\s+favor)\b", " ", t, flags=re.IGNORECASE)
