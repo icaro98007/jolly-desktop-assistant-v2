@@ -7,12 +7,13 @@ from unittest.mock import patch, MagicMock
 
 MASCOTA_DIR = Path(__file__).resolve().parent
 RUTA_MASCOTA = MASCOTA_DIR / "mascota_bruma.pyw"
+RUTA_COPILOT = MASCOTA_DIR / "copilot_local.py"
 
 
-def cargar_modulo_bruma():
+def cargar_modulo(nombre_mod: str, ruta_archivo: Path):
     if str(MASCOTA_DIR) not in sys.path:
         sys.path.insert(0, str(MASCOTA_DIR))
-    spec = importlib.util.spec_from_file_location("mascota_bruma_mod", str(RUTA_MASCOTA))
+    spec = importlib.util.spec_from_file_location(nombre_mod, str(ruta_archivo))
     modulo = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
     spec.loader.exec_module(modulo)
@@ -22,7 +23,7 @@ def cargar_modulo_bruma():
 class TestBrumaLogica(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.mod = cargar_modulo_bruma()
+        cls.mod = cargar_modulo("mascota_bruma_mod", RUTA_MASCOTA)
         cls.bruma = cls.mod.BrumaAssistant.__new__(cls.mod.BrumaAssistant)
         cls.bruma.cerrando = False
         cls.bruma.procesando = False
@@ -222,6 +223,76 @@ class TestBrumaLogica(unittest.TestCase):
             self.bruma._yt_play_desde_texto("Bruma, pon synthwave en YouTube")
             mock_open.assert_called_once_with("https://www.youtube.com/watch?v=dQw4w9WgXcQ&autoplay=1")
             self.assertTrue(any("Test Track" in line for line in logs))
+
+
+class TestCopilotLocal(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cop = cargar_modulo("copilot_local_mod", RUTA_COPILOT)
+
+    def test_obtener_ventana_activa_clasifica_entornos(self):
+        casos = [
+            (101, "mascota_bruma.pyw - Visual Studio Code", "vscode"),
+            (102, "Windows PowerShell", "terminal"),
+            (103, "n8n - Workflow Editor - Google Chrome", "ia_local"),
+            (104, "Documentación Python - Mozilla Firefox", "navegador"),
+            (105, "Bloc de notas", "general"),
+        ]
+        for hwnd, titulo, entorno_esperado in casos:
+            with self.subTest(titulo=titulo):
+                def _fake_get_text(h, buf, max_len):
+                    buf.value = titulo
+                    return len(titulo)
+
+                with patch.object(self.cop.user32, "GetForegroundWindow", return_value=hwnd), \
+                     patch.object(self.cop.user32, "GetWindowTextLengthW", return_value=len(titulo)), \
+                     patch.object(self.cop.user32, "GetWindowTextW", side_effect=_fake_get_text):
+                    ctx = self.cop.obtener_ventana_activa()
+                    self.assertEqual(ctx["hwnd"], hwnd)
+                    self.assertEqual(ctx["titulo"], titulo)
+                    self.assertEqual(ctx["entorno"], entorno_esperado)
+
+    def test_leer_portapapeles_seguro_trunca_y_maneja_fallo(self):
+        with patch.object(self.cop.user32, "OpenClipboard", return_value=False):
+            self.assertEqual(self.cop.leer_portapapeles_seguro(), "")
+
+        texto_largo = "x" * 120
+        with patch.object(self.cop.user32, "OpenClipboard", return_value=True), \
+             patch.object(self.cop.user32, "CloseClipboard", return_value=True), \
+             patch.object(self.cop.user32, "GetClipboardData", return_value=12345), \
+             patch.object(self.cop.kernel32, "GlobalLock", return_value=67890), \
+             patch.object(self.cop.kernel32, "GlobalUnlock", return_value=True), \
+             patch.object(self.cop.ctypes, "wstring_at", return_value=texto_largo):
+            res = self.cop.leer_portapapeles_seguro(max_chars=50)
+            self.assertTrue(res.startswith("x" * 50))
+            self.assertIn("...[truncado]", res)
+
+    def test_construir_prompt_copilot_seleccion_nueva_y_terminal(self):
+        ctx_vscode = {"hwnd": 201, "titulo": "app.py - Visual Studio Code", "entorno": "vscode"}
+        estados_clip = iter(["clip_anterior", "def sumar(a, b):\n    return a + b"])
+
+        with patch.object(self.cop, "obtener_ventana_activa", return_value=ctx_vscode), \
+             patch.object(self.cop, "_copiar_seleccion_activa") as mock_copiar, \
+             patch.object(self.cop, "leer_portapapeles_seguro", side_effect=lambda: next(estados_clip)), \
+             patch.object(self.cop, "_leer_estado_bruma", return_value="estado_ok"):
+            prompt_vs, ctx_vs = self.cop.construir_prompt_copilot(hotkey_id=self.cop.HOTKEY_ID_B)
+            mock_copiar.assert_called_once()
+            self.assertTrue(ctx_vs["seleccion_capturada"])
+            self.assertEqual(ctx_vs["hotkey"], "Ctrl+Alt+B")
+            self.assertIn("def sumar(a, b):", prompt_vs)
+            self.assertIn("estado_ok", prompt_vs)
+
+        # En terminal no debe invocar _copiar_seleccion_activa ni reportar selección nueva si no cambió
+        ctx_term = {"hwnd": 202, "titulo": "Windows PowerShell", "entorno": "terminal"}
+        with patch.object(self.cop, "obtener_ventana_activa", return_value=ctx_term), \
+             patch.object(self.cop, "_copiar_seleccion_activa") as mock_copiar_term, \
+             patch.object(self.cop, "leer_portapapeles_seguro", return_value="ultimo_error_previo"), \
+             patch.object(self.cop, "_leer_estado_bruma", return_value=""):
+            prompt_t, ctx_t = self.cop.construir_prompt_copilot(hotkey_id=self.cop.HOTKEY_ID_M)
+            mock_copiar_term.assert_not_called()
+            self.assertFalse(ctx_t["seleccion_capturada"])
+            self.assertEqual(ctx_t["hotkey"], "Ctrl+Alt+M")
+            self.assertIn("ultimo_error_previo", prompt_t)
 
 
 if __name__ == "__main__":
